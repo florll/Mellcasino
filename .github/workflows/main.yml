@@ -1,0 +1,42 @@
+name: Сборка APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Найти папку проекта
+        id: dir
+        run: |
+          for z in *.zip; do [ -f "$z" ] && unzip -qo "$z" -d .; done
+          f=$(find . -name settings.gradle -not -path './.git/*' | head -n 1)
+          if [ -z "$f" ]; then echo "::error::Не найден settings.gradle. Загрузите в репозиторий распакованную папку проекта, а не zip."; exit 1; fi
+          echo "path=$(dirname "$f")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      # если какой-то звук или видео не скачается, APK всё равно соберётся, а в логе будет написано, что не так
+      - name: Скачать звуки и видео
+        continue-on-error: true
+        run: bash "${{ steps.dir.outputs.path }}/fetch_media.sh"
+
+      - name: Собрать APK
+        run: gradle -p "${{ steps.dir.outputs.path }}" assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MellCasino-apk
+          path: ${{ steps.dir.outputs.path }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
